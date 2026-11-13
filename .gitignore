@@ -1,0 +1,28 @@
+# Dependências e build
+node_modules/
+dist/
+dev-dist/
+coverage/
+
+# Segredos — NUNCA commitar
+.env
+.env.*
+!.env.example
+
+# Dados locais (banco SQLite, contador de uso, cache)
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.omc/
