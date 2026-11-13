@@ -183,3 +183,14 @@ button.mode { background: transparent; padding: 5px 10px; border-radius: 999px; 
 .sweep-toggle { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); background: #0d0d16cc; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); cursor: pointer; }
 .sweep-toggle input { accent-color: var(--accent); }
 .summary .muted.small + .muted.small, .summary div.muted { margin-top: 4px; }
+
+/* Fase 2: login, avisos e funil */
+.boot { min-height: 100vh; display: grid; place-items: center; }
+.login { min-height: 100vh; display: grid; place-items: center; padding: 16px; background: radial-gradient(circle at 50% 30%, #1b1035 0%, var(--bg) 60%); }
+.login .modal { width: min(380px, 100%); }
+.banner-stack { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; }
+.banner-stack .errbox, .banner-stack .okbox { max-width: none; }
+.mini-actions { align-items: center; flex-wrap: nowrap; gap: 6px; }
+.mini-actions select { flex: 1; min-width: 0; }
+.mini-actions button.icon { padding: 3px 7px; font-size: 12px; }
+.btn.disabled { opacity: .45; pointer-events: none; }

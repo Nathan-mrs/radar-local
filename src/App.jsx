@@ -7,9 +7,10 @@ import UsageBadge from './components/UsageBadge.jsx';
 import GoogleSetup from './components/GoogleSetup.jsx';
 import SweepConfirm from './components/SweepConfirm.jsx';
 import ErrorBox from './components/ErrorBox.jsx';
-import { siteStatus, isMobile, leadScore, cityFromAddress } from './lib/leads.js';
-import { loadCrm, saveCrm, loadSettings, saveSettings } from './lib/storage.js';
+import Login from './components/Login.jsx';
+import { siteStatus, isMobile, leadScore } from './lib/leads.js';
 import { api } from './lib/api.js';
+import { useAppData } from './lib/useAppData.js';
 
 const SUGGESTIONS = ['barbearia em Parnaíba', 'hamburgueria em Parnaíba', 'pizzaria em São Bernardo MA', 'clínica odontológica em Teresina', 'pet shop em Parnaíba'];
 
@@ -23,8 +24,8 @@ export default function App() {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState('');
   const [selected, setSelected] = useState(null);
-  const [crm, setCrm] = useState(loadCrm);
-  const [settings, setSettings] = useState(loadSettings);
+  const data = useAppData();
+  const { settings, crm } = data;
   const [settingsTab, setSettingsTab] = useState(null); // null = fechado | 'perfil' | 'google'
   const [sort, setSort] = useState('score');
   const [searchSeq, setSearchSeq] = useState(0);
@@ -43,10 +44,7 @@ export default function App() {
       .catch(() => setStatus({ mode: 'offline' }));
   }, []);
   useEffect(refreshStatus, [refreshStatus]);
-  useEffect(() => saveCrm(crm), [crm]);
-  useEffect(() => saveSettings(settings), [settings]);
-
-  const setS = (patch) => setSettings((s) => ({ ...s, ...patch }));
+  const setS = data.setSettings;
   const onUsage = (usage) => usage && setStatus((s) => ({ ...s, usage }));
 
   const showResults = (d, text, extraNotice = '') => {
@@ -136,25 +134,14 @@ export default function App() {
     return c;
   }, [places]);
 
-  const updateCrm = (place, patch) => {
-    setCrm((prev) => {
-      const old = prev[place.id] || {};
-      const snapshot = place.address
-        ? {
-            name: place.name, category: place.category, address: place.address, city: cityFromAddress(place.address),
-            phone: place.phone, phoneIntl: place.phoneIntl, rating: place.rating, reviewsCount: place.reviewsCount,
-            website: place.website, mapsUrl: place.mapsUrl, lat: place.lat, lng: place.lng, shortAddress: place.shortAddress,
-          }
-        : {};
-      const next = { ...old, ...snapshot, ...patch, updatedAt: new Date().toISOString() };
-      if (patch.status && patch.status !== old.status) next.history = [...(old.history || []), { status: patch.status, at: next.updatedAt }];
-      if (!next.status) next.status = 'novo';
-      return { ...prev, [place.id]: next };
-    });
-  };
+  const updateCrm = data.updateLead;
 
-  const openFromPipeline = (entry) => setSelected({ id: entry.id, ...entry });
+  // Do funil: abre o painel com o que já se sabe (nome/endereço); os detalhes completos carregam no painel.
+  const openFromPipeline = (lead) => setSelected({ id: lead.placeId, name: lead.place?.name || 'Carregando…', ...(lead.place || {}) });
   const maxPages = status.maxPages || 1;
+
+  if (!data.auth.checked) return <div className="boot muted">Carregando…</div>;
+  if (data.auth.required && !data.auth.authenticated) return <Login onLogin={data.login} />;
 
   return (
     <div className="app">
@@ -236,7 +223,20 @@ export default function App() {
         </>
       )}
 
-      {view === 'funil' && <Pipeline crm={crm} settings={settings} onOpen={openFromPipeline} onUpdate={updateCrm} />}
+      {(data.loadError || data.saveError || data.notice) && (
+        <div className="wrap banner-stack">
+          {data.loadError && <ErrorBox error={{ ...data.loadError, message: `Não consegui carregar seu funil: ${data.loadError.message}` }} onRetry={data.reload} />}
+          {data.saveError && <ErrorBox error={{ ...data.saveError, message: `Não consegui salvar: ${data.saveError.message}` }} />}
+          {data.notice && (
+            <div className="okbox">
+              <b>{data.notice}</b>
+              <div className="row"><button onClick={() => data.setNotice('')}>Ok</button></div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {view === 'funil' && <Pipeline crm={crm} settings={settings} ready={data.ready} loadPlaces={data.loadFunnelPlaces} onUsage={onUsage} onOpen={openFromPipeline} onUpdate={updateCrm} onRemove={data.removeLead} />}
 
       {selected && <LeadDrawer place={selected} crmEntry={crm[selected.id]} settings={settings} onClose={() => setSelected(null)} onUpdateCrm={updateCrm} onUsage={onUsage} />}
 
@@ -261,7 +261,8 @@ export default function App() {
               </>
             )}
             {settingsTab === 'google' && <GoogleSetup status={status} onRefresh={refreshStatus} />}
-            <div className="row end"><button className="primary" onClick={() => setSettingsTab(null)}>Pronto</button></div>
+            <div className="row end">
+              {data.auth.required && <button onClick={data.logout}>Sair</button>}<button className="primary" onClick={() => setSettingsTab(null)}>Pronto</button></div>
           </div>
         </div>
       )}

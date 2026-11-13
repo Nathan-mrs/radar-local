@@ -1,7 +1,5 @@
 // Contador PERSISTENTE de requisições ao Google, por dia, mês e tipo.
-// Fase 1: arquivo JSON em data/usage.json. Fase 2: tabela `usage` no SQLite (mesma interface).
-import fs from 'node:fs';
-import path from 'node:path';
+// O armazenamento é plugável: tabela `usage` no SQLite (store.js) ou memória (testes).
 import { AppError } from '../lib/errors.js';
 
 /** Tipos contados. "ids_gratis" (teste da chave e 1º passo da geocodificação) é gratuito e não entra nos limites. */
@@ -12,33 +10,6 @@ export const localDay = (d = new Date()) => {
   const z = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
 };
-
-export function createJsonUsageStore(file) {
-  let data = { days: {} };
-  try {
-    data = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!data.days) data = { days: {} };
-  } catch {
-    /* primeiro uso: arquivo ainda não existe */
-  }
-  const save = () => {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const tmp = `${file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
-    fs.renameSync(tmp, file);
-  };
-  return {
-    add(day, type, n) {
-      const d = (data.days[day] ||= {});
-      d[type] = (d[type] || 0) + n;
-      save();
-    },
-    /** { 'AAAA-MM-DD': { tipo: n } } dos dias que começam com o prefixo dado. */
-    byPrefix(prefix) {
-      return Object.fromEntries(Object.entries(data.days).filter(([k]) => k.startsWith(prefix)));
-    },
-  };
-}
 
 /** Só a memória — usado nos testes. */
 export function createMemoryUsageStore() {

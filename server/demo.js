@@ -41,7 +41,7 @@ export function demoSearch(query) {
   const city = DEMO_CITIES.find((c) => q.includes(c.key)) || DEMO_CITIES[0];
   const nicheKey = Object.keys(NICHES).find((k) => k !== 'default' && q.includes(k)) || 'default';
   const niche = NICHES[nicheKey];
-  const rand = rng(q);
+  const rand = rng(`${nicheKey}|${city.key}`); // mesma semente = mesmos dados para o mesmo id
 
   const places = niche.names.map((n, i) => {
     const r = rand();
@@ -74,8 +74,19 @@ export function demoSearch(query) {
   return places;
 }
 
+/** Recria o negócio fictício a partir do id (funciona mesmo depois de reiniciar o servidor). */
+function regenerate(id) {
+  const m = /^demo-([a-z]+)-([a-z]+)-(\d+)$/.exec(id || '');
+  if (!m) return null;
+  const city = DEMO_CITIES.find((c) => c.key.replace(' ', '') === m[2]);
+  if (!city) return null;
+  const niche = m[1] === 'default' ? 'loja' : m[1];
+  demoSearch(`${niche} ${city.key}`);
+  return lastResults.get(id) || null;
+}
+
 export function demoDetails(id) {
-  const p = lastResults.get(id);
+  const p = lastResults.get(id) || regenerate(id);
   if (!p) return null;
   return {
     ...p,

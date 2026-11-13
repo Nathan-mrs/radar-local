@@ -13,7 +13,7 @@ Feito para quem vende sites para negócios locais.
 - **Mensagens de WhatsApp**: 4 modelos (com prévia, elogio às avaliações, direto, só tem Instagram), preenchidos com nome, nota, cidade e seu preço. Você revisa e envia uma por vez (sem disparo em massa, que é o que faz o número ser banido).
 - **Prompt do site**: um prompt completo para Lovable, Bolt, v0 ou Claude, com as avaliações reais, os horários, a paleta do segmento, SEO local e o link do WhatsApp.
 - **Prévia instantânea**: gera um site de uma página com os dados do negócio. Dá para abrir, baixar o HTML e publicar de graça no [Netlify Drop](https://app.netlify.com/drop) para mandar o link ao dono.
-- **Funil (mini CRM)**: Novo → Abordado → Respondeu → Proposta → Fechado/Perdido, com anotações, taxa de resposta, receita recorrente e exportação em CSV. Tudo fica salvo no seu navegador.
+- **Funil (mini CRM)**: Novo → Abordado → Respondeu → Proposta → Fechado/Perdido, com anotações, histórico de status, taxa de resposta, receita recorrente e exportação em CSV. Fica salvo num **banco SQLite** (`data/radar.db`): sobrevive a reiniciar o servidor e a trocar de navegador. Se você usava a versão antiga, o funil que estava no navegador é **importado automaticamente** na primeira abertura.
 
 ## Como rodar
 
@@ -46,6 +46,7 @@ O passo a passo completo, com links diretos, está no app em **⚙ Ajustes → C
 |---|---|---|---|
 | Busca (cada página de 20) | Text Search Enterprise | 35 | 1.000 |
 | Abrir um lead (avaliações e horários) | Place Details Enterprise + Atmosphere | 25 | 1.000 |
+| Abrir o funil (nome e endereço de cada lead, 1 por lead a cada 15 min) | Place Details Pro | 17 | 5.000 |
 | Varredura: limites da cidade | Place Details Essentials (+ 1 Text Search IDs Only grátis) | 5 | 10.000 |
 | Testar chave | Text Search IDs Only | grátis | ilimitado |
 
@@ -68,27 +69,47 @@ npm run build
 npm start          # http://localhost:3001
 ```
 
+### Protegendo com senha (quando publicar)
+
+Defina `APP_PASSWORD` no `.env` (mínimo de 8 caracteres). O app passa a pedir login e guarda a sessão num cookie **httpOnly** assinado, válido por `SESSION_DAYS`. Depois de 5 senhas erradas, bloqueia por 15 minutos. Sem a variável, o app fica aberto, para uso local.
+
 ## Estrutura
 
 ```
-server/index.js              sobe o servidor (a chave nunca vai pro navegador)
-server/app.js                rotas da API e tratamento de erros
-server/config.js             leitura do .env
-server/services/google/      Places API: field masks por SKU, erros traduzidos, retry
-server/services/sweep.js     varredura em grade
-server/services/usage.js     contador de uso e limites
-server/services/cache.js     cache curto em memória
-server/demo.js               dados fictícios do modo demo
-tests/                       testes (Vitest), com o Google mockado
-src/components/      Globo (MapLibre + OpenFreeMap), cards, painel do lead, funil
-src/lib/leads.js     classificação de site, celular, pontuação
-src/lib/templates.js mensagens de WhatsApp e prompt do site
-src/lib/preview.js   gerador da prévia em HTML
+server/
+  index.js            sobe o servidor (a chave nunca vai para o navegador)
+  config.js           lê e valida o .env com zod (erro claro no boot)
+  container.js        cria os serviços (banco, Google, CRM…)
+  app.js              monta o Express: middlewares + rotas
+  routes/             places (busca, varredura, detalhes) · leads · settings/auth · system (status, uso, buscas)
+  services/           google/ (field masks por SKU, erros, retry) · leads (CRM) · store (buscas, ajustes, uso) · sweep · cache
+  middlewares/        validação zod · erros centralizados · logs · login
+  db/index.js         SQLite (node:sqlite) e migrações
+  demo.js             dados fictícios do modo demo
+src/
+  components/         globo (MapLibre + OpenFreeMap), cards, painel do lead, funil, ajustes, login
+  lib/                leads.js (classificação), templates.js, preview.js, api.js, useAppData.js
+tests/                Vitest, com o Google mockado e banco em memória
 ```
+
+### API
+
+| Método | Rota | O que faz |
+|---|---|---|
+| GET | `/api/status` · `/api/usage` | modo, limites e uso do Google |
+| GET | `/api/health/google` | testa a chave (chamada gratuita) |
+| POST | `/api/search` | busca (1 a 3 páginas) |
+| POST | `/api/sweep/estimate` · `/api/sweep` | varredura: estimativa e execução (exige `confirm: true`) |
+| GET | `/api/place/:id` | detalhes do negócio |
+| GET · PATCH · DELETE | `/api/leads` · `/api/leads/:placeId` | funil (`?include=place` traz nome e endereço) |
+| GET | `/api/leads/export.csv` | exporta o funil |
+| GET | `/api/searches` | histórico das suas buscas |
+| GET · PUT | `/api/settings` | seus ajustes |
+| POST | `/api/auth/login` · `/api/auth/logout` | login (se houver `APP_PASSWORD`) |
 
 ## Boas práticas e limites
 
-- **Termos do Google**: os dados do Places não podem ser revendidos nem guardados como base própria; só o `place_id` pode ser guardado indefinidamente. O funil guarda um resumo (nome e telefone) só no seu navegador, para uso pessoal. Se for transformar isto em SaaS, revise os [termos da Google Maps Platform](https://cloud.google.com/maps-platform/terms).
+- **Termos do Google**: os dados do Places não podem ser revendidos nem guardados como base própria; só o `place_id` pode ser guardado indefinidamente. Por isso o banco guarda **só o `place_id` e o que você escreveu** (status, notas, prévia, follow-up). O nome e o endereço que aparecem no funil são buscados no Google quando você abre o funil (Place Details Pro, a faixa mais barata com nome, com cache de 15 min em memória). O telefone só é buscado quando você abre o lead. O CSV exporta seus dados mais o link do Google Maps de cada lead, e não o conteúdo do Places. Se for transformar isto em SaaS, revise os [termos da Google Maps Platform](https://cloud.google.com/maps-platform/terms).
 - **LGPD**: o telefone de muitos MEIs é pessoal. Faça abordagens individuais e relevantes, e pare se a pessoa pedir.
 - **WhatsApp**: envie manualmente, poucas mensagens por dia no começo, e personalize. Disparo automático para números frios leva a banimento.
 

@@ -2,10 +2,14 @@ import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createUsage, createMemoryUsageStore, createJsonUsageStore } from '../../server/services/usage.js';
+import { createUsage, createMemoryUsageStore } from '../../server/services/usage.js';
+import { openDb } from '../../server/db/index.js';
+import { createSqliteUsageStore, importUsageJson } from '../../server/services/store.js';
 import { createCache } from '../../server/services/cache.js';
 import { buildGrid, parseSweepQuery, createSweep } from '../../server/services/sweep.js';
-import { config } from '../../server/config.js';
+import { loadConfig } from '../../server/config.js';
+
+const config = loadConfig({});
 
 describe('contador de uso', () => {
   it('separa por tipo, soma no mês e calcula custo estimado', () => {
@@ -30,11 +34,27 @@ describe('contador de uso', () => {
     expect(() => u.assertCanSpend(1, 'ids_gratis')).not.toThrow();
   });
 
-  it('persiste no arquivo JSON entre reinícios', () => {
-    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'radar-')), 'usage.json');
-    const mk = () => createUsage({ store: createJsonUsageStore(file), limits: { daily: 10, monthly: 10 }, pricing: config.pricing });
-    mk().record('busca', 4);
-    expect(mk().summary().today.byType.busca).toBe(4);
+  it('persiste no SQLite entre reinícios', () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'radar-')), 'radar.db');
+    const mk = (db) => createUsage({ store: createSqliteUsageStore(db), limits: { daily: 10, monthly: 10 }, pricing: config.pricing });
+    const db1 = openDb(file);
+    mk(db1).record('busca', 4);
+    mk(db1).record('busca', 1);
+    db1.close();
+    const db2 = openDb(file);
+    expect(mk(db2).summary().today.byType.busca).toBe(5);
+    db2.close();
+  });
+
+  it('migra o usage.json da Fase 1 para o banco', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'radar-'));
+    const file = path.join(dir, 'usage.json');
+    fs.writeFileSync(file, JSON.stringify({ days: { '2026-11-13': { busca: 3, ids_gratis: 1 } } }));
+    const db = openDb(':memory:');
+    expect(importUsageJson(db, file)).toBe(2);
+    expect(createSqliteUsageStore(db).byPrefix('2026-11')).toEqual({ '2026-11-13': { busca: 3, ids_gratis: 1 } });
+    expect(fs.existsSync(`${file}.migrado`)).toBe(true);
+    expect(importUsageJson(db, file)).toBe(0); // não migra duas vezes
   });
 });
 

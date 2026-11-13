@@ -5,7 +5,9 @@ import { explainGoogleError } from '../../server/services/google/errors.js';
 import { SEARCH_FIELDS, DETAIL_FIELDS } from '../../server/services/google/fields.js';
 import { createCache } from '../../server/services/cache.js';
 import { createUsage, createMemoryUsageStore } from '../../server/services/usage.js';
-import { config } from '../../server/config.js';
+import { loadConfig } from '../../server/config.js';
+
+const config = loadConfig({});
 
 const json = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 const place = (id, extra = {}) => ({ id, displayName: { text: `Lugar ${id}` }, businessStatus: 'OPERATIONAL', ...extra });
