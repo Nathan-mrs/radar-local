@@ -17,13 +17,15 @@ Feito para quem vende sites para negócios locais.
 
 ## Como rodar
 
-Precisa do [Node.js 20+](https://nodejs.org).
+Precisa do [Node.js 22.13+](https://nodejs.org) (testado no Node 26). Comandos para o **PowerShell**:
 
-```bash
+```powershell
 npm install
-cp .env.example .env      # no Windows: copy .env.example .env
+Copy-Item .env.example .env
 npm run dev
 ```
+
+Testes: `npm test`.
 
 Abra http://localhost:5173
 
@@ -31,13 +33,33 @@ Abra http://localhost:5173
 
 ### Ligando a busca real (Google Places API)
 
-1. Entre em https://console.cloud.google.com, crie um projeto e ative o faturamento (o Google pede cartão, mas existe uma cota gratuita mensal).
-2. Em **APIs e serviços → Biblioteca**, ative a **Places API (New)**.
-3. Em **Credenciais**, crie uma **chave de API** e restrinja ela à Places API (New).
-4. Cole a chave no `.env`: `GOOGLE_PLACES_API_KEY=sua_chave`.
-5. Reinicie o `npm run dev`. O canto superior vai mostrar "Google ativo".
+O passo a passo completo, com links diretos, está no app em **⚙ Ajustes → Configurar Google**. O botão **Testar chave** usa a chamada gratuita da API (Text Search “IDs Only”) e explica cada erro comum: chave inválida, API não ativada, faturamento desligado, chave restrita a site ou IP e cota estourada.
 
-> **Custo**: cada busca usa de 1 a 3 requisições (20 resultados cada; ajuste `MAX_PAGES` no `.env`). Abrir um negócio usa mais 1 requisição (avaliações e horários), só quando você clica. O contador no topo mostra quantas requisições você fez. Confira os preços e a cota gratuita atuais em https://developers.google.com/maps/billing-and-pricing/pricing. **Coloque um limite de orçamento e de cota no Google Cloud** para não ter surpresa.
+1. Em https://console.cloud.google.com crie um projeto e ative o **faturamento** (o Google pede cartão mesmo dentro da cota grátis).
+2. Ative a **Places API (New)** (não a antiga “Places API”).
+3. Em **Credenciais**, crie uma **chave de API**. Restrinja a API à Places API (New). Na restrição de aplicativo, use “Nenhuma” (local) ou “Endereços IP” (servidor). **Não** use “referenciadores HTTP”: a chamada sai do servidor e seria bloqueada.
+4. Cole a chave no `.env` (`GOOGLE_PLACES_API_KEY=...`) e reinicie o `npm run dev`.
+
+### Custos e limites
+
+| O que você faz | SKU do Google | Referência (US$/1.000) | Grátis/mês |
+|---|---|---|---|
+| Busca (cada página de 20) | Text Search Enterprise | 35 | 1.000 |
+| Abrir um lead (avaliações e horários) | Place Details Enterprise + Atmosphere | 25 | 1.000 |
+| Varredura: limites da cidade | Place Details Essentials (+ 1 Text Search IDs Only grátis) | 5 | 10.000 |
+| Testar chave | Text Search IDs Only | grátis | ilimitado |
+
+- A lista precisa de `websiteUri`, telefone e nota, que são campos **Enterprise**. Avaliações e horários ficam só nos detalhes. Cada campo está documentado em `server/services/google/fields.js`.
+- **Contador persistente** por dia, mês e tipo (`data/usage.json`) e **limites** `DAILY_REQUEST_LIMIT` e `MONTHLY_REQUEST_LIMIT` no `.env`. O topo do app mostra o uso de hoje e do mês com custo **estimado**; a tabela de preços é configurável no `.env`.
+- **Cache de 15 min** em memória: repetir a mesma busca ou reabrir o mesmo lead não paga de novo.
+- Os valores são de referência (nov/2026). Os preços oficiais estão em https://developers.google.com/maps/billing-and-pricing/pricing. **Configure um orçamento com alerta no Google Cloud.**
+
+### Varredura da cidade (busca em grade)
+
+A Text Search devolve no máximo 60 resultados. Marque **“Varredura da cidade inteira”**, digite `barbearia em Parnaíba PI` e o app:
+1. acha os limites da cidade (1 requisição barata);
+2. divide a área em células de ~2,5 km e mostra **quantas requisições vai gastar e o custo estimado**;
+3. só busca depois que você confirma, juntando e deduplicando os resultados.
 
 ### Rodar como app único (produção)
 
@@ -49,8 +71,15 @@ npm start          # http://localhost:3001
 ## Estrutura
 
 ```
-server/index.js      proxy da Google Places API (a chave nunca vai pro navegador)
-server/demo.js       dados fictícios do modo demo
+server/index.js              sobe o servidor (a chave nunca vai pro navegador)
+server/app.js                rotas da API e tratamento de erros
+server/config.js             leitura do .env
+server/services/google/      Places API: field masks por SKU, erros traduzidos, retry
+server/services/sweep.js     varredura em grade
+server/services/usage.js     contador de uso e limites
+server/services/cache.js     cache curto em memória
+server/demo.js               dados fictícios do modo demo
+tests/                       testes (Vitest), com o Google mockado
 src/components/      Globo (MapLibre + OpenFreeMap), cards, painel do lead, funil
 src/lib/leads.js     classificação de site, celular, pontuação
 src/lib/templates.js mensagens de WhatsApp e prompt do site

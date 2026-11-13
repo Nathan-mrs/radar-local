@@ -1,6 +1,6 @@
 // Dados FICTÍCIOS para testar o app sem chave do Google. Nenhum negócio aqui é real.
 
-const CITIES = [
+export const DEMO_CITIES = [
   { key: 'parnaiba', name: 'Parnaíba', uf: 'PI', ddd: '86', lat: -2.9055, lng: -41.7769 },
   { key: 'sao bernardo', name: 'São Bernardo', uf: 'MA', ddd: '98', lat: -3.3614, lng: -42.4192 },
   { key: 'teresina', name: 'Teresina', uf: 'PI', ddd: '86', lat: -5.0892, lng: -42.8019 },
@@ -38,7 +38,7 @@ let lastResults = new Map();
 
 export function demoSearch(query) {
   const q = norm(query);
-  const city = CITIES.find((c) => q.includes(c.key)) || CITIES[0];
+  const city = DEMO_CITIES.find((c) => q.includes(c.key)) || DEMO_CITIES[0];
   const nicheKey = Object.keys(NICHES).find((k) => k !== 'default' && q.includes(k)) || 'default';
   const niche = NICHES[nicheKey];
   const rand = rng(q);

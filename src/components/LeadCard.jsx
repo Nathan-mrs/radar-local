@@ -1,4 +1,4 @@
-import { SITE_LABEL, siteStatus, isMobile, leadScore } from '../lib/leads.js';
+import { SITE_LABEL, siteStatus, socialPlatform, isMobile, leadScore } from '../lib/leads.js';
 import { STAGES } from '../lib/storage.js';
 
 export default function LeadCard({ place, crmEntry, active, onOpen }) {
@@ -8,7 +8,7 @@ export default function LeadCard({ place, crmEntry, active, onOpen }) {
   return (
     <div role="button" tabIndex={0} className={`lead ${active ? 'lead-active' : ''}`} onClick={() => onOpen(place)} onKeyDown={(e) => e.key === 'Enter' && onOpen(place)}>
       <div className="lead-top">
-        <span className={`tag tag-${s}`}>{SITE_LABEL[s]}</span>
+        <span className={`tag tag-${s}`} title={socialPlatform(place.website) || undefined}>{s === 'social' ? `Só ${socialPlatform(place.website)}` : SITE_LABEL[s]}</span>
         <span className="score" title="Pontuação do lead (nota, avaliações, site, celular)">{score}</span>
       </div>
       <h3>{place.name}</h3>

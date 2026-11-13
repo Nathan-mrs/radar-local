@@ -4,7 +4,8 @@ import { MESSAGE_TEMPLATES, fillTemplate, buildSitePrompt } from '../lib/templat
 import { buildPreviewHtml, slugify } from '../lib/preview.js';
 import { STAGES } from '../lib/storage.js';
 
-const detailsCache = new Map();
+import { api } from '../lib/api.js';
+import ErrorBox from './ErrorBox.jsx';
 
 function copy(text, setFlash) {
   navigator.clipboard?.writeText(text).then(
@@ -14,11 +15,11 @@ function copy(text, setFlash) {
   setTimeout(() => setFlash(''), 1800);
 }
 
-export default function LeadDrawer({ place: basePlace, crmEntry, settings, onClose, onUpdateCrm }) {
+export default function LeadDrawer({ place: basePlace, crmEntry, settings, onClose, onUpdateCrm, onUsage }) {
   const [tab, setTab] = useState('info');
-  const [details, setDetails] = useState(detailsCache.get(basePlace.id) || null);
+  const [details, setDetails] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null);
   const [tplId, setTplId] = useState(siteStatus(basePlace.website) === 'social' ? 'social' : 'previa');
   const [msg, setMsg] = useState('');
   const [flash, setFlash] = useState('');
@@ -27,27 +28,28 @@ export default function LeadDrawer({ place: basePlace, crmEntry, settings, onClo
   const entry = crmEntry || {};
 
   // Busca avaliações e horários só ao abrir (economiza requisições).
+  // O servidor guarda em cache por 15 min, então reabrir o mesmo lead não paga de novo.
+  const [reload, setReload] = useState(0);
   useEffect(() => {
+    let alive = true;
     setTab('info');
-    setError('');
-    if (detailsCache.has(basePlace.id)) {
-      setDetails(detailsCache.get(basePlace.id));
-      return;
-    }
+    setError(null);
     setDetails(null);
     setLoading(true);
-    fetch(`/api/place/${encodeURIComponent(basePlace.id)}`)
-      .then((r) => r.json())
+    api
+      .get(`/api/place/${encodeURIComponent(basePlace.id)}`)
       .then((d) => {
-        if (d.error) throw new Error(d.error);
-        if (d.place) {
-          detailsCache.set(basePlace.id, d.place);
-          setDetails(d.place);
-        }
+        if (!alive) return;
+        onUsage?.(d.usage);
+        if (d.place) setDetails(d.place);
       })
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
-  }, [basePlace.id]);
+      .catch((e) => alive && setError(e))
+      .finally(() => alive && setLoading(false));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [basePlace.id, reload]);
 
   useEffect(() => {
     const tpl = MESSAGE_TEMPLATES.find((t) => t.id === tplId);
@@ -106,7 +108,7 @@ export default function LeadDrawer({ place: basePlace, crmEntry, settings, onClo
 
       <div className="drawer-body">
         {loading && <p className="muted small">Carregando avaliações e horários…</p>}
-        {error && <p className="err small">Detalhes indisponíveis: {error}</p>}
+        {error && <ErrorBox error={{ ...error, message: `Detalhes indisponíveis: ${error.message}` }} onRetry={() => setReload((n) => n + 1)} />}
 
         {tab === 'info' && (
           <div className="stack">
